@@ -1,0 +1,71 @@
+{
+    "reference": {
+        "xref": 10,
+        "vref": 1.0
+    },
+    "mesh": {
+        "radius_ce": 10.0,
+        "meshSize": 0.1,
+        "meshOrder": 2
+    },
+    "time": {
+        "Ttot": 2500.0,
+        "dt": 0.001,
+        "print_each_report": 50,
+        "print_each": 10000
+    },
+    "material": {
+        "kv_cell": 1.0,
+        "tensionStiffness_cell": 1.0,
+        "bendingStiffness_cell": 1e-06,
+        "kv_nu_to_ce": 1.0,
+        "kt_nu_to_ce": 10.0,
+        "kb_nu_to_ce": 10.0,
+        "peri_stiffness_cell": 2.5,
+        "area_stiffness_cell": 0.032,
+        "peri_stiffness_nucl": 1.0,
+        "peri_max_factor_cell": 1.5,
+        "peri_max_factor_nucl": 1.1
+    },
+    "barrier": {
+        "self_tol": 0.25,
+        "self_stiffness": 200.0,
+        "memb_nuen": {
+            "dynamics": "MembraneNucleusDynamics",
+            "tol": 0.25,
+            "stiffness": 200.0,
+            "spring": 1.0
+        },
+        "ecm": {
+            "dynamics": "ECMBarrierPointDynamics",
+            "tol": 5.0,
+            "stiffness": 200.0,
+            "distribution": {
+                "nrows": 3,
+                "ncols": 7,
+                "hole_length": 5.0,
+                "y_start": 20.0,
+                "shift_factor": 0.0
+            }
+        }
+    },
+    "protrusions": {
+        "dynamics": "RandomFilopodiaDynamics",
+        "force_class": "ea_DotLoc_NorDir",
+        "prot_freq": 2,
+        "min_T": 10.0,
+        "min_h": 1.0,
+        "min_w": 10.0,
+        "min_theta": 0.25,
+        "max_theta": 0.75,
+        "ea_params": {
+            "direction": "normal",
+            "loc": "max",
+            "ea_intersection": "max"
+        }
+    },
+    "seed": 0,
+    "files": {
+        "folder": "single_run/"
+    }
+}

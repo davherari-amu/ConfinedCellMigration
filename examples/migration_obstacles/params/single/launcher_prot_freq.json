@@ -1,0 +1,31 @@
+{
+    "paramsFile" : "params/single/params.json",
+    "modification_places" : [
+        ["protrusions", "prot_freq"],
+        ["seed"]
+    ],
+    "modification_tuples" : [
+        [1, 0],
+        [4, 0],
+        [1, 1],
+        [4, 1],
+        [1, 2],
+        [4, 2],
+        [1, 3],
+        [4, 3],
+        [1, 4],
+        [4, 4],
+        [1, 5],
+        [4, 5],
+        [1, 6],
+        [4, 6],
+        [1, 7],
+        [4, 7],
+        [1, 8],
+        [4, 8],
+        [1, 9],
+        [4, 9]
+    ],
+    "folder_name" : "sensitivity/single/prot_freq/{:.2e}_seed_{}/",
+    "numProcessors" : 4
+}

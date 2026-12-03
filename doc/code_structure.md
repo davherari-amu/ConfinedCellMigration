@@ -4,11 +4,9 @@ This document describes the organisation of the source code in `src/`. It is int
 
 ---
 
-## Entry point
+## Simulation scripts
 
-### `src/single_cell.py`
-
-The main script. It reads the JSON parameter file, builds all objects, and runs the time-stepping loop. Its responsibilities are:
+The scripts that run simulations live in the folder of each article in `examples/` (`examples/tension_coupling/single_cell.py`, `examples/migration_obstacles/cells.py`). Each reads a JSON parameter file, builds all objects, and runs the time-stepping loop. Their responsibilities are:
 
 1. Parse and organise parameters from the JSON file.
 2. Build the cell mesh(es) using `gmsh`.
@@ -16,7 +14,7 @@ The main script. It reads the JSON parameter file, builds all objects, and runs 
 4. Create a `GSPDE` object (PM only) or a `Cell` object (PM + NE).
 5. Advance the solution in time, calling `SolveIteration` at each step and writing output.
 
-No mathematical logic lives here; it is purely a configuration and orchestration layer.
+No mathematical logic lives there; they are purely a configuration and orchestration layer.
 
 ---
 
@@ -58,14 +56,18 @@ Defines the dynamics classes. Each class is responsible for declaring finite ele
 
 The weak form is set in `BasicDynamics.set_weak_form`, with the velocity equation modified by each subclass through `totalForce_raw` and `barrierForce_raw`.
 
+Each class registers its output in two dictionaries: `output_fields` (name → finite element function written to VTK) and `output_reports` (CSV column → function of time). A simulation script can add a CSV column by adding an entry to `output_reports` before calling `Dynamics.set_report()`, as `examples/migration_obstacles/cells.py` does for the front and rear positions of each surface.
+
 ### `forces.py`
 
 Contains all force computation functions and classes, operating directly on numpy arrays:
 
-- `SelfRepulsiveForce_kdtree`: self-contact force using a KD-tree.
+- `Compute_SelfRepulsiveForce`: self-contact force (compiled with numba).
 - `eaSumNodal` / `ea_Dotpro`: active protrusion force definition and space–time distribution.
+- `ea_DotLoc_NorDir`: protrusion located at the node best aligned with its direction, acting along the normal.
 - `ContactInnerOuterSurfaces`: PM–NE contact (inner/outer topology).
 - `ContactToECMPoints` / `ContactToECMPolygons`: contact with external obstacles.
+- `SignDistance`: signed distance from points to a closed polygon, built on the numba functions `PointsInPolygon` (winding number) and `DistanceToPolygon_withEdge`.
 - `SpringForceCentroidToCentroid`: PM–NE elastic coupling force.
 - `PressureGradient`: passive pressure gradient.
 
@@ -91,7 +93,7 @@ Helper functions for building obstacle geometries from parameter file inputs:
 
 ## `src/python_utils/`
 
-Utility modules used by `single_cell.py` and `Dynamics.py`.
+Utility modules used by the simulation scripts and `Dynamics.py`.
 
 ### `mesh_utils.py`
 
@@ -118,5 +120,5 @@ Manages the DOLFINx `VTKFile` writer. Each `GSPDE` holds one `Output` instance.
 To add a new force contribution:
 
 1. **Implement the force** as a function or class in `forces.py`, operating on numpy arrays or DOLFINx `Function` objects.
-2. **Create a new `Dynamics` subclass** in `Dynamics.py`. In `add_variables`, declare any new DOLFINx `Function` objects and append them to `output_variables`. In `add_expressions`, add the force to `totalForce_raw` or `barrierForce_raw`. In `UpdateLoads`, call your force computation.
-3. **Register the new dynamics name** in the `cell_dynamics` or `nucl_dynamics` lists in `single_cell.py`, or add it as a `"dynamics"` entry in the relevant JSON block so that `CombineClasses` picks it up.
+2. **Create a new `Dynamics` subclass** in `Dynamics.py`. In `add_variables`, declare any new DOLFINx `Function` objects and add them to `output_fields` (and any scalar to `output_reports`). In `add_expressions`, add the force to `totalForce_raw` or `barrierForce_raw`. In `UpdateLoads`, call your force computation.
+3. **Register the new dynamics name** in the `cell_dynamics` or `nucl_dynamics` lists of the simulation script, or add it as a `"dynamics"` entry in the relevant JSON block, to let `CombineClasses` pick it up.

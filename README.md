@@ -2,11 +2,18 @@
 
 A geometric surface PDE framework for simulating cell migration, coupling the plasma membrane (PM) and the nuclear envelope (NE) through biophysically motivated forces.
 
-This code accompanies the manuscript:
+---
 
-> **Membrane tension and cell–nucleus mechanical coupling regulate confined cell migration**  
-> David Hernandez-Aristizabal, Anotida Madzvamuse, Rachele Allena  
-> *Under review*, 2026
+## Articles
+
+Each article has its own folder in `examples/`, with the script that runs its simulations, its parameter files and a README naming its authors.
+
+| Article | Folder | Exact version |
+|---|---|---|
+| Hernandez-Aristizabal, Madzvamuse, Allena. *Membrane tension and cell–nucleus mechanical coupling regulate confined cell migration*. PLOS Comput Biol 22(11): e1014909, 2026. [doi:10.1371/journal.pcbi.1014909](https://doi.org/10.1371/journal.pcbi.1014909) | [`examples/tension_coupling/`](examples/tension_coupling/) | [v2.0.1](https://github.com/davherari-amu/ConfinedCellMigration/tree/v2.0.1) |
+| Hernandez-Aristizabal, Ballatore, Madzvamuse, Allena. In preparation. | [`examples/migration_obstacles/`](examples/migration_obstacles/) | v3.0.0 |
+
+The last column gives the version that produced the results of each article. Later versions include corrections and improvements, hence their results may differ from the published ones.
 
 ---
 
@@ -27,48 +34,40 @@ The model accounts for:
 
 ```
 ConfinedCellMigration/
-├── doc/                        # Documentation
+├── doc/                          # Documentation of the library
 │   ├── installation.md
-│   ├── usage.md
-│   ├── parameters.md
 │   └── code_structure.md
-├── examples/                   # Parameter files for each simulation in the paper
-│   ├── params_mecha_cons.json      # Mechanical consistency (Fig 4)
-│   ├── params_peri_cont.json       # Perimeter control (Fig 5)
-│   ├── params_migr_with_nucl.json  # Migration with nucleus (Fig 6)
-│   ├── params_conf_disc.json       # Active migration through disc obstacles (Figs 7 and 8)
-│   ├── params_conf_channel.json    # Passive migration through a channel (Fig 9)
-│   ├── params_transient_release.json      # Channel crossing, transient release of S (Fig 10)
-│   └── params_delayed_reinforcement.json  # Channel crossing, delayed reinforcement of S (Fig 10)
+├── examples/                     # One folder per article
+│   ├── tension_coupling/         # Membrane tension and cell–nucleus mechanical coupling...
+│   └── migration_obstacles/      # Migration through a lattice of obstacles (in preparation)
 ├── src/
-│   ├── single_cell.py          # Main entry point
-│   └── python_utils/
-│       ├── gspde/              # Core GS-PDE library
+│   └── python_utils/             # The library
+│       ├── gspde/                # Core GS-PDE library
 │       ├── mesh_utils.py
 │       ├── misc_utils.py
 │       └── output_utils.py
-├── package-fenics-env.txt      # Exact conda environment snapshot
-├── CITATION.cff                # Citation metadata (read by GitHub and Zenodo)
+├── package-fenics-env.txt        # Exact conda environment snapshot
+├── package-fenics-env-pip.txt    # Packages installed with pip in that environment
+├── CITATION.cff                  # Citation metadata (read by GitHub and Zenodo)
 └── LICENSE
 ```
 
 ## Quick start
 
 ```bash
-# 1. Create the conda environment
+# 1. Create the conda environment and add the pip packages
 conda create --name fenics-env --file package-fenics-env.txt
-
-# 2. Activate it
 conda activate fenics-env
+pip install -r package-fenics-env-pip.txt
 
-# 3. Run an example from the examples/ directory
-cd examples/
-python3 ../src/single_cell.py -i params_mecha_cons.json
+# 2. Run an example from its folder
+cd examples/tension_coupling/
+python3 single_cell.py -i params_mecha_cons.json
 ```
 
-Results are written to `examples/results/` as VTK files, readable with [ParaView](https://www.paraview.org/).
+Results are written to a `results/` folder inside the example folder, as VTK files readable with [ParaView](https://www.paraview.org/) and CSV time series.
 
-See [`doc/installation.md`](doc/installation.md) and [`doc/usage.md`](doc/usage.md) for full instructions.
+See [`doc/installation.md`](doc/installation.md) and the README of each example for full instructions.
 
 ## Requirements
 
@@ -82,11 +81,12 @@ See [`doc/installation.md`](doc/installation.md) and [`doc/usage.md`](doc/usage.
 | numpy | 2.2.0 |
 | scipy | 1.14.1 |
 | shapely | 2.1.0 |
+| numba | 0.65.1 |
 | gmsh | 4.13.1 |
 | matplotlib | 3.10.0 |
 | MPICH | 4.2.3 |
 
-A full exact environment snapshot is provided in `package-fenics-env.txt`.
+A full exact environment snapshot is provided in `package-fenics-env.txt` (conda) and `package-fenics-env-pip.txt` (pip).
 
 ## Licence
 
@@ -94,12 +94,14 @@ This project is licensed under the MIT Licence — see the [LICENSE](LICENSE) fi
 
 ## Citation
 
-If you use this code, please cite the accompanying manuscript (reference to be updated upon publication):
+If you use this code, please cite the article whose example you use (see [Articles](#articles)) and the software itself (see `CITATION.cff`).
 
-```
-Hernandez-Aristizabal, D., Madzvamuse, A., Allena, R. (2026).
-Membrane tension and cell–nucleus mechanical coupling regulate confined cell migration. Under review.
-```
+## Collaborators
+
+- David Hernandez-Aristizabal (Université Côte d'Azur) — main author of the library
+- Francesca Ballatore (Université Côte d'Azur) — simulation script and statistical analysis of `examples/migration_obstacles/`
+- Anotida Madzvamuse (University of British Columbia)
+- Rachele Allena (Université Côte d'Azur)
 
 ## Contact
 
@@ -109,4 +111,4 @@ david.hernandez-aristizabal@univ-cotedazur.fr
 ORCID: [0000-0003-4041-3785](https://orcid.org/0000-0003-4041-3785)
 
 ## Acknowledgment
-This project has been supported by the Institut national de la santé et de la recherche médicale (INSERM) through project INSERM-MIC2024-LSP 296457, led by Rachele Allena and Frédéric Luton.
+This project has been supported by the Institut national de la santé et de la recherche médicale (INSERM) through project INSERM-MIC2024-LSP 296457, led by Rachele Allena and Frédéric Luton, and by the Agence Nationale de la Recherche (ANR) through the MultiPhysC2M project (ANR-24-CE45-0690-03 grant).

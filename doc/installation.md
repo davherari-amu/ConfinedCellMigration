@@ -10,14 +10,17 @@ The code has been tested on **Linux (x86-64)** with the exact environment specif
 
 ## Exact environment (recommended for full reproducibility)
 
-This reproduces the exact package versions used to produce the results in the paper.
+This reproduces the exact package versions used to produce the results of the articles in `examples/`. A few packages are not in the conda snapshot and are installed with pip afterwards.
 
 ```bash
 conda create --name fenics-env --file package-fenics-env.txt
 conda activate fenics-env
+pip install -r package-fenics-env-pip.txt
 ```
 
 This may take several minutes as it downloads a large number of packages.
+
+The statistical analysis of `examples/migration_obstacles/` uses a separate environment, described in the README of that folder.
 
 ---
 

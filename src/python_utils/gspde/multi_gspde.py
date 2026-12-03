@@ -73,13 +73,11 @@ class Cell(object):
     # }}}
     # Force interaction {{{
     def ForceInteraction(self):
-        tensionRatio = self.nuen.tensionRatio.value
-        # Compute force
+        # Compute force, the same penalty acts on the PM and on the NE
         contNuen, contMemb = ContactInnerOuterSurfaces(self.nuen, self.memb,
                                                        self.contact_stiffness,
                                                        tol = self.contact_tol)
-        # Scale nucleus contact
-        contNuen = contNuen/tensionRatio
+        # No tension ratio here, the NE weak form applies it to all its external forces
         # Spring force
         SpringForceCentroidToCentroid(self.nuen, self.memb)
         # Assign values

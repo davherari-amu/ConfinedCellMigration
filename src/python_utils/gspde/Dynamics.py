@@ -15,7 +15,7 @@ import os
 import csv
 
 from .curvature import InitialCurvature
-from .forces import (SelfRepulsiveForce_kdtree, eaSumNodal,
+from .forces import (Compute_SelfRepulsiveForce, eaSumNodal,
                      ContactToECMPoints, ContactToECMPolygons)
 from ..output_utils import Output
 from ..misc_utils import FromVectorToMatrix, mprint
@@ -75,46 +75,56 @@ class BasicDynamics(object):
         gspde.barrierForce = Function(gspde.V_scalar)
         gspde.totalForce = Function(gspde.V_scalar)
         gspde.arclen = Function(gspde.V_scalar)
+        gspde.velocity = Function(gspde.V_scalar)
+        # Closest self approach, set by SelfRepulsiveForce
+        gspde.self_gap_min = np.inf
         # Vector functions
         gspde.x_old = Function(gspde.V_u)
+        gspde.x_k = Function(gspde.V_u)
         gspde.x0 = Function(gspde.V_u)
         gspde.disp = Function(gspde.V_u)
         gspde.normal = Function(gspde.V_u)
         gspde.grad_H = Function(gspde.V_u)
         # Estimate reference radius
         r_ref = np.sqrt(gspde.aRef/np.pi)
-        # List of output
-        gspde.output_variables = [gspde.disp, gspde.H_old,
-                                  gspde.selfRepuForce,
-                                  gspde.barrierForce, gspde.totalForce,
-                                  gspde.grad_H, gspde.normal,
-                                  gspde.arclen]
-        gspde.output_names = ["u", "H", "Fs", "Fb", "Ftot", "grad_H", "normal", "arclen"]
+        # List of output fields to vtk
+        gspde.output_fields = {}
+        gspde.output_fields["u"] = gspde.disp
+        gspde.output_fields["H"] = gspde.H_old
+        gspde.output_fields["Fs"] = gspde.selfRepuForce
+        gspde.output_fields["Fb"] = gspde.barrierForce
+        # Ftot is the total EXTERNAL force: it excludes tension, adhesion and bending
+        gspde.output_fields["Ftot"] = gspde.totalForce
+        gspde.output_fields["Vn"] = gspde.velocity
+        gspde.output_fields["grad_H"] = gspde.grad_H
+        gspde.output_fields["normal"] = gspde.normal
         # List of report variables
-        gspde.report_names = ["time", "centroid_x", "centroid_y", "area",
-                              "perimeter", "memb_tension", "memb_bending",
-                              "force_self", "force_total", "grad_H",
-                              "energy", "bending_energy"]
+        gspde.output_reports = {}
         energy_form = form((1.0 + 0.5*gspde.bendingTensionRatio*(gspde.H - 1.0)**2.0)*gspde.dx)
         bending_energy_form = form(((gspde.H - 1.0/r_ref)**2.0)*gspde.dx)
         memb_tension_form = form((-gspde.H)**2.0*gspde.dx)
         memb_bending_form = form((gspde.bendingTensionRatio*(div(grad(gspde.H)) + 0.5*gspde.H**3.0))**2.0*gspde.dx)
         force_self_form = form((gspde.selfRepuForce)**2.0*gspde.dx)
         force_total_form = form((gspde.totalForce)**2.0*gspde.dx)
+        force_net_form = form((gspde.velocity)**2.0*gspde.dx)
+        energy_bending_form = form((0.5*gspde.bendingTensionRatio
+                                    *(gspde.H - 1.0/r_ref)**2.0)*gspde.dx)
         grad_H_form = form(dot(gspde.grad_H, gspde.grad_H)*gspde.dx)
-        gspde.report_list_func = lambda t : [t,
-                                             centroid(gspde.GetPolygon()).coords[0][0],
-                                             centroid(gspde.GetPolygon()).coords[0][1],
-                                             gspde.area,
-                                             gspde.perimeter,
-                                             np.sqrt(assemble_scalar(memb_tension_form)),
-                                             np.sqrt(assemble_scalar(memb_bending_form)),
-                                             np.sqrt(assemble_scalar(force_self_form)),
-                                             np.sqrt(assemble_scalar(force_total_form)),
-                                             np.sqrt(assemble_scalar(grad_H_form)/gspde.perimeter),
-                                             assemble_scalar(energy_form),
-                                             assemble_scalar(bending_energy_form),
-                                             ]
+        gspde.output_reports["time"]           = lambda t : t
+        gspde.output_reports["centroid_x"]     = lambda t : centroid(gspde.GetPolygon()).coords[0][0]
+        gspde.output_reports["centroid_y"]     = lambda t : centroid(gspde.GetPolygon()).coords[0][1]
+        gspde.output_reports["area"]           = lambda t : gspde.area
+        gspde.output_reports["perimeter"]      = lambda t : gspde.perimeter
+        gspde.output_reports["memb_tension"]   = lambda t : np.sqrt(assemble_scalar(memb_tension_form))
+        gspde.output_reports["memb_bending"]   = lambda t : np.sqrt(assemble_scalar(memb_bending_form))
+        gspde.output_reports["force_self"]     = lambda t : np.sqrt(assemble_scalar(force_self_form))
+        gspde.output_reports["force_total"]    = lambda t : np.sqrt(assemble_scalar(force_total_form))
+        gspde.output_reports["velocity"]       = lambda t : np.sqrt(assemble_scalar(force_net_form))
+        gspde.output_reports["self_gap_min"]   = lambda t : gspde.self_gap_min
+        gspde.output_reports["grad_H"]         = lambda t : np.sqrt(assemble_scalar(grad_H_form)/gspde.perimeter)
+        gspde.output_reports["energy"]         = lambda t : assemble_scalar(energy_form)
+        gspde.output_reports["bending_energy"] = lambda t : assemble_scalar(bending_energy_form)
+        gspde.output_reports["energy_bending"] = lambda t : assemble_scalar(energy_bending_form)
         return
     # }}}
     # Set basic expressions {{{
@@ -159,6 +169,11 @@ class BasicDynamics(object):
     def add_initialisation(self):
         return
     # }}}
+    # Tension weak form {{{
+    def tension_weak_form(self):
+        gspde = self.gspde
+        return inner(gspde.H, gspde.H_test)
+    # }}}
     # Set weak form of velocity {{{
     def set_velocity_weak_form(self):
         gspde = self.gspde
@@ -169,7 +184,7 @@ class BasicDynamics(object):
         Su = inner(grad(gspde.H), grad(gspde.H_test))
         Hpow2 = gspde.H**2.0 - Href**2.0
         Qu = 0.5*inner(Hpow2*gspde.H, gspde.H_test)
-        Tu = inner(gspde.H, gspde.H_test)
+        Tu = self.tension_weak_form()
         Fu = inner(gspde.totalForce, gspde.H_test)
         Res_u = (Mu + Tu + B*(Su - Qu) - Fu)*gspde.dx
         return Res_u
@@ -194,7 +209,16 @@ class BasicDynamics(object):
     # Set output {{{
     def set_output(self, filename):
         gspde = self.gspde
-        gspde.output= Output(gspde.domain, gspde.output_variables,
+        # Keep only the requested fields, all of them if no list is given
+        vtk_fields = gspde.kwargs.get("vtk_fields", None)
+        if vtk_fields is None:
+            output_fields = gspde.output_fields
+        else:
+            output_fields = {key : gspde.output_fields[key] for key in vtk_fields
+                             if key in gspde.output_fields}
+        gspde.output_variables = list(output_fields.values())
+        gspde.output_names = list(output_fields.keys())
+        gspde.output = Output(gspde.domain, gspde.output_variables,
                 gspde.output_names,
                 filename, gspde.comm)
         return
@@ -202,6 +226,11 @@ class BasicDynamics(object):
     # Set report {{{
     def set_report(self):
         gspde = self.gspde
+        # Drop the requested columns, all of them are kept if nothing is given
+        report_exclude = gspde.kwargs.get("report_exclude", [])
+        gspde.report_names = [key for key in gspde.output_reports.keys() if not key in report_exclude]
+        report_funcs = [gspde.output_reports[key] for key in gspde.report_names]
+        gspde.report_list_func = lambda t : [func(t) for func in report_funcs]
         with open(gspde.csvfile, 'w', newline = "") as fle:
             writer = csv.writer(fle)
             writer.writerow(gspde.report_names)
@@ -223,9 +252,12 @@ class BasicDynamics(object):
         stiffness  = gspde.kwargs["self_stiffness"]
         normalArray = FromVectorToMatrix(gspde.normal.x.array, gspde.dimSpa)
         xArray = gspde.domain.geometry.x[:, :gspde.dimSpa]
-        repuForce = SelfRepulsiveForce_kdtree(xArray, normalArray,
+        repuForce = Compute_SelfRepulsiveForce(xArray, normalArray,
                                               tol, stiffness)
         gspde.selfRepuForce.x.array[:] = repuForce
+        # The penalty is linear, force = stiffness*(tol - distance), so it inverts exactly
+        peak = repuForce.max()
+        gspde.self_gap_min = tol - peak/stiffness if peak > 0.0 else np.inf
         return
     # }}}
     # Update loads {{{
@@ -259,8 +291,14 @@ class BasicDynamics(object):
         gspde.arclen.x.array[gspde.orderedNodeIds[:-1]] = arclen
         return
     # }}}
-    # Solve {{{
+    # Solve iteration {{{
     def SolveIteration(self, t):
+        self.SolveOne(t)
+        self.Commit(t)
+        return
+    # }}}
+    # Compute residual {{{
+    def ComputeResidual(self, t):
         gspde = self.gspde
         # Update time
         gspde.t_constant.value = t
@@ -270,9 +308,35 @@ class BasicDynamics(object):
         gspde.barrierForce.interpolate(gspde.barrierForce_expr)
         # Interpolate total force
         gspde.totalForce.interpolate(gspde.totalForce_expr)
-        # Solve
+        # Solve FEM — geometry is NOT changed here
         gspde.Solve()
         gspde.w.x.scatter_forward()
+        gspde.x_k.interpolate(gspde.x_expr)
+        uMat = FromVectorToMatrix(gspde.x_k.x.array, gspde.dimSpa)
+        # Residual = FEM-predicted position minus current position
+        self._picard_res = uMat - gspde.domain.geometry.x[:, :gspde.dimSpa]
+        return np.linalg.norm(self._picard_res), self._picard_res.flatten()
+    # }}}
+    # Apply relaxation {{{
+    def ApplyRelaxation(self, omega):
+        gspde = self.gspde
+        gspde.domain.geometry.x[:, :gspde.dimSpa] += omega*self._picard_res
+        return
+    # }}}
+    # Solve one {{{
+    def SolveOne(self, t, omega=1.0):
+        norm, res_flat = self.ComputeResidual(t)
+        self.ApplyRelaxation(omega)
+        return norm, res_flat
+    # }}}
+    # Commit solution {{{
+    def Commit(self, t):
+        gspde = self.gspde
+        # Normal velocity, x_old and normal still hold the previous step here
+        xNew = gspde.domain.geometry.x[:, :gspde.dimSpa]
+        xOld = FromVectorToMatrix(gspde.x_old.x.array, gspde.dimSpa)
+        normalArray = FromVectorToMatrix(gspde.normal.x.array, gspde.dimSpa)
+        gspde.velocity.x.array[:] = np.sum((xNew - xOld)*normalArray, axis = 1)/gspde.dk.value
         # Update variables
         self.UpdateVariables()
         return
@@ -297,13 +361,15 @@ class SizeControlDynamics(BasicDynamics):
         gspde.opre = Function(gspde.V_scalar)
         gspde.smoothed_H = Function(gspde.V_scalar)
         # List of output
-        gspde.output_variables += [gspde.opre, gspde.smoothed_H]
-        gspde.output_names += ["opre", "smooth_H"]
+        gspde.output_fields["opre"] = gspde.opre
         # List to report
         force_osmo_form = form((gspde.opre)**2.0*gspde.dx)
-        gspde.report_names += ["force_osmo"]
-        old_func = gspde.report_list_func
-        gspde.report_list_func = lambda t : old_func(t) + [np.sqrt(assemble_scalar(force_osmo_form))]
+        # The area part is a uniform constant, so the rest of opre is the perimeter part
+        force_peri_form = form((gspde.opre - gspde.opre_area)**2.0*gspde.dx)
+        gspde.output_reports["force_osmo"] = lambda t : np.sqrt(assemble_scalar(force_osmo_form))
+        gspde.output_reports["force_area"] = lambda t : abs(gspde.opre_area.value)*np.sqrt(gspde.perimeter)
+        gspde.output_reports["force_peri"] = lambda t : np.sqrt(assemble_scalar(force_peri_form))
+        gspde.output_reports["energy_area"] = lambda t : 0.5*gspde.area_stiffness*(gspde.aRef - gspde.area)**2.0
         return
     # }}}
     # Add expressions {{{
@@ -370,8 +436,9 @@ class RandomFilopodiaDynamics(BasicDynamics):
         # Vector functions
         gspde.filoDir = Function(gspde.V_u)
         # List of output
-        gspde.output_variables += [gspde.ea, gspde.filoDir, gspde.distance_from_centroid]
-        gspde.output_names += ["ea", "filoDir", "distance_from_centroid"]
+        gspde.output_fields["ea"] = gspde.ea
+        gspde.output_fields["filoDir"] = gspde.filoDir
+        gspde.output_fields["distance_from_centroid"] = gspde.distance_from_centroid
         # Functions
         ea_params = gspde.kwargs["ea_params"]
         gspde.eaFunc = eaSumNodal(**ea_params)
@@ -381,10 +448,15 @@ class RandomFilopodiaDynamics(BasicDynamics):
         gspde.max_peri_factor = ea_params.get("max_peri_factor", None)
         # List to report
         force_ea_form = form((gspde.ea)**2.0*gspde.dx)
-        gspde.report_names += ["force_ea", "num_filo_peaks", "length_filos"]
-        old_func = gspde.report_list_func
-        gspde.report_list_func = lambda t : (old_func(t) + [np.sqrt(assemble_scalar(force_ea_form))] +
-                                                           self.MeasurePeaks())
+        # Net protrusion force vector: ea * (filoDir·n) * n integrated over membrane
+        # Used to compute coherence index = |net| / magnitude and radial impulse in post
+        force_ea_net_x_form = form(gspde.ea*dot(gspde.filoDir, gspde.normal)*gspde.normal[0]*gspde.dx)
+        force_ea_net_y_form = form(gspde.ea*dot(gspde.filoDir, gspde.normal)*gspde.normal[1]*gspde.dx)
+        gspde.output_reports["force_ea"]       = lambda t : np.sqrt(assemble_scalar(force_ea_form))
+        gspde.output_reports["force_ea_net_x"] = lambda t : assemble_scalar(force_ea_net_x_form)
+        gspde.output_reports["force_ea_net_y"] = lambda t : assemble_scalar(force_ea_net_y_form)
+        gspde.output_reports["num_filo_peaks"] = lambda t : self.MeasurePeaks()[0]
+        gspde.output_reports["length_filos"]   = lambda t : self.MeasurePeaks()[1]
         return
     # }}}
     # Add expressions {{{
@@ -406,14 +478,11 @@ class RandomFilopodiaDynamics(BasicDynamics):
             maxPeri = gspde.max_peri_factor*gspde.periRef
             pena_peri = 1.0/(1.0 + np.exp(10.0*(gspde.perimeter - maxPeri)))
             gspde.ea.x.array[:] *= pena_peri
-        # Penalise ea by memb_memb_force and adhesion_cell_cell
+        # Penalise ea by memb_memb_force
         ea_params = gspde.kwargs["ea_params"]
         memb_memb_pena = ea_params.get("memb_memb_pena", 1.0)
         if hasattr(gspde, 'memb_memb_force'):
             penalise_at = np.abs(gspde.memb_memb_force.x.array) > 0.0
-            gspde.ea.x.array[penalise_at] *= memb_memb_pena
-        if hasattr(gspde, 'adhesion_cell_cell'):
-            penalise_at = np.abs(gspde.adhesion_cell_cell.x.array) > 0.0
             gspde.ea.x.array[penalise_at] *= memb_memb_pena
         return
     # }}}
@@ -501,8 +570,8 @@ class MembraneNucleusDynamics(BasicDynamics):
         spring_stiffness = kwargs["spring_stiffness"]
         gspde.spring_stiffness = Constant(gspde.domain, spring_stiffness)
         # List of output
-        gspde.output_variables += [gspde.memb_nuen_force, gspde.memb_nuen_spring]
-        gspde.output_names += ["memb_nuen_force", "memb_nuen_spring"]
+        gspde.output_fields["memb_nuen_force"] = gspde.memb_nuen_force
+        gspde.output_fields["memb_nuen_spring"] = gspde.memb_nuen_spring
         # List to report
         force_memb_nuen_form = form((gspde.memb_nuen_force)**2.0*gspde.dx)
         force_memb_nuen_spring_form = form((gspde.memb_nuen_spring)**2.0*gspde.dx)
@@ -510,12 +579,10 @@ class MembraneNucleusDynamics(BasicDynamics):
         force_memb_nuen_spring_net_y_form = form((gspde.memb_nuen_spring*gspde.normal[1])*gspde.dx)
         gspde.force_memb_nuen_spring_net_x_form = force_memb_nuen_spring_net_x_form
         gspde.force_memb_nuen_spring_net_y_form = force_memb_nuen_spring_net_y_form
-        gspde.report_names += ["force_memb_nuen", "force_memb_nuen_spring", "force_memb_nuen_spring_x", "force_memb_nuen_spring_y"]
-        old_func = gspde.report_list_func
-        gspde.report_list_func = lambda t : old_func(t) + [np.sqrt(assemble_scalar(force_memb_nuen_form)),
-                                                           np.sqrt(assemble_scalar(force_memb_nuen_spring_form)),
-                                                           assemble_scalar(force_memb_nuen_spring_net_x_form),
-                                                           assemble_scalar(force_memb_nuen_spring_net_y_form)]
+        gspde.output_reports["force_memb_nuen"]          = lambda t : np.sqrt(assemble_scalar(force_memb_nuen_form))
+        gspde.output_reports["force_memb_nuen_spring"]   = lambda t : np.sqrt(assemble_scalar(force_memb_nuen_spring_form))
+        gspde.output_reports["force_memb_nuen_spring_x"] = lambda t : assemble_scalar(force_memb_nuen_spring_net_x_form)
+        gspde.output_reports["force_memb_nuen_spring_y"] = lambda t : assemble_scalar(force_memb_nuen_spring_net_y_form)
         return
     # }}}
     # Add expressions {{{
@@ -579,15 +646,12 @@ class ECMBarrierDynamics(BasicDynamics):
         # Scalar functions
         gspde.ecm_force = Function(gspde.V_scalar)
         # List of output
-        gspde.output_variables += [gspde.ecm_force]
-        gspde.output_names += ["ecm_force"]
+        gspde.output_fields["ecm_force"] = gspde.ecm_force
         # Functions
         self.ecm_function = ContactToECMPoints(**ecm_params)
         # List to report
         force_ecm_form = form((gspde.ecm_force)**2.0*gspde.dx)
-        gspde.report_names += ["force_ecm"]
-        old_func = gspde.report_list_func
-        gspde.report_list_func = lambda t : old_func(t) + [np.sqrt(assemble_scalar(force_ecm_form))]
+        gspde.output_reports["force_ecm"] = lambda t : np.sqrt(assemble_scalar(force_ecm_form))
         return
     # }}}
     # Add expressions {{{
@@ -655,13 +719,11 @@ class ExternalPressureGradient(BasicDynamics):
         # Function
         gspde.pressure_func = kwargs["pressure_func"]
         # List of output
-        gspde.output_variables += [gspde.pressureGradient]
-        gspde.output_names += ["pressure_gradient"]
+        gspde.output_fields["pressure_gradient"] = gspde.pressureGradient
         # List to report
         pressureGradient_form = form((gspde.pressureGradient)**2.0*gspde.dx)
-        gspde.report_names += ["pressure_gradient"]
-        old_func = gspde.report_list_func
-        gspde.report_list_func = lambda t : old_func(t) + [np.sqrt(assemble_scalar(pressureGradient_form))]
+        gspde.output_reports["pressure_gradient"] = lambda t : np.sqrt(assemble_scalar(pressureGradient_form))
+        return
     # }}}
     # Add expressions {{{
     def add_expressions(self):

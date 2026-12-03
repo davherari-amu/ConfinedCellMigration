@@ -40,15 +40,9 @@ def FromVectorToMatrix(vector :  np.ndarray, numComp : int):
     # Check compatibility
     vSize = vector.shape[0]
     if not vSize%numComp == 0:
-        raise("Incompatible vector size with number of components")
-    # Initialise matrix
-    numRows = int(vSize/numComp)
-    matrix = np.zeros((numRows, numComp))
-    # Assign values
-    for k1 in range(numRows):
-        for k2 in range(numComp):
-            matrix[k1, k2] = vector[numComp*k1 + k2]
-    return matrix
+        raise ValueError("Incompatible vector size with number of components")
+    # Rows of numComp components, copied so that it does not alias the input vector
+    return np.array(vector, dtype = float).reshape(-1, numComp)
 # }}}
 # Combine classes {{{
 def CombineClasses(classes, module):

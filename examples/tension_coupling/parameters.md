@@ -106,6 +106,7 @@ Include this block to add the nuclear envelope (NE). Omit it entirely for PM-onl
 | `tensionRatio` | float | $\mathrm{R}_\sigma = \sigma_c / \sigma_n$, PM-to-NE tension ratio |
 | `bendingRatio` | float | $\mathrm{R}_k = k_c / k_n$, PM-to-NE bending stiffness ratio |
 | `peri_max_factor` | float | Reference NE perimeter as a multiple of the initial NE perimeter: $\bar{P}_n = \texttt{peri\_max\_factor} \times P_{n_0}$ |
+| `periRatio` | float | Optional. $\mathrm{R}_\beta = \beta_c / \beta_n$, PM-to-NE ratio of the perimeter control modulus, independent of $\mathrm{R}_\sigma$ (default `0.1`, the value used in the article) |
 | `radius` | float | Initial nucleus radius (dimensionless; default `0.5`) |
 
 ---

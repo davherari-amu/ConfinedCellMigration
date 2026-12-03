@@ -13,7 +13,7 @@ import copy
 from datetime import datetime
 import getopt, json
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__))))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src")))
 
 from python_utils.gspde import GSPDE, Dynamics, forces, ecm_funcs
 from python_utils import mesh_utils
@@ -234,8 +234,13 @@ def single_cell(params):
         tensionRatio_nucl = materialparamsNucleus["tensionRatio"]
         bendingRatio_nucl = materialparamsNucleus["bendingRatio"]
         peri_max_factor_nucl = materialparamsNucleus.get("peri_max_factor", 1.0)
+        # NE area modulus scales with the NE tension, so the area change under tension alone is
+        # the same percentage as for the PM, about 1%
         area_stiffness_nucl = materialparamsNucleus.get("area_stiffness", area_stiffness_cell*radiusRatio_nucl**3.0/tensionRatio_nucl)
-        peri_stiffness_nucl = materialparamsNucleus.get("peri_stiffness", peri_stiffness_cell/tensionRatio_nucl)
+        # NE perimeter control through R_beta = beta_c/beta_n, independent of the tension ratio;
+        # the default gives the perimeter modulus of the published simulations (tensionRatio = 0.1)
+        periRatio_nucl = materialparamsNucleus.get("periRatio", 0.1)
+        peri_stiffness_nucl = materialparamsNucleus.get("peri_stiffness", peri_stiffness_cell/periRatio_nucl)
         # Fill to nucl_params
         nucl_params["bendingTensionRatio"] = bendingTensionRatio_cell
         nucl_params["area_stiffness"] = area_stiffness_nucl

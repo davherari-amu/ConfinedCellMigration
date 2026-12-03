@@ -1,0 +1,2 @@
+rpy2-rinterface==3.6.6
+rpy2-robjects==3.6.5
